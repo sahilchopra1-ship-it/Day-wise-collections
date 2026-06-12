@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Collections Command Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-is@18/umd/react-is.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+    <script crossorigin src="https://unpkg.com/recharts@2.1.12/umd/Recharts.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Add SheetJS for Excel Parsing -->
+    <script crossorigin src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
+</head>
+<body class="bg-slate-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo, useRef } = React;
+        const { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line, ComposedChart } = window.Recharts || {};
+
+        // --- SVGs ---
+        const IconWrapper = ({ children, className = "" }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>{children}</svg>
+        );
+        const TrendingUp = (p) => <IconWrapper {...p}><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline><polyline points="16 7 22 7 22 13"></polyline></IconWrapper>;
+        const TrendingDown = (p) => <IconWrapper {...p}><polyline points="22 17 13.5 8.5 8.5 13.5 2 7"></polyline><polyline points="16 17 22 17 22 11"></polyline></IconWrapper>;
+        const AlertCircle = (p) => <IconWrapper {...p}><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></IconWrapper>;
+        const Calendar = (p) => <IconWrapper {...p}><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></IconWrapper>;
+        const DollarSign = (p) => <IconWrapper {...p}><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></IconWrapper>;
+        const Mail = (p) => <IconWrapper {...p}><rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></IconWrapper>;
+        const Copy = (p) => <IconWrapper {...p}><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></IconWrapper>;
+        const Check = (p) => <IconWrapper {...p}><polyline points="20 6 9 17 4 12"></polyline></IconWrapper>;
+        const Upload = (p) => <IconWrapper {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></IconWrapper>;
+        const Download = (p) => <IconWrapper {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></IconWrapper>;
+        const CheckCircle = (p) => <IconWrapper {...p}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></IconWrapper>;
+        const X = (p) => <IconWrapper {...p}><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></IconWrapper>;
+
+        // --- DATES ---
+        const DATES = Array.from({length: 30}, (_, i) => {
+            const d = (i + 1).toString().padStart(2, '0');
+            return `${d}-06-2026`;
+        });
+
+        // --- MOCK DATA ---
+        const mockPlanDB = [
+            { customer: "Acme Corp", kam: "Sarah Jenkins", zone: "North", controller: "Alice Wong", basePlan: 200000 },
+            { customer: "Globex Inc", kam: "David Chen", zone: "East", controller: "Bob Smith", basePlan: 150000 },
+            { customer: "Initech", kam: "Marcus Ray", zone: "West", controller: "Alice Wong", basePlan: 300000 },
+            { customer: "Umbrella Corp", kam: "Priya Patel", zone: "South", controller: "Charlie Davis", basePlan: 500000 },
+            { customer: "Stark Ind", kam: "Tom Hardy", zone: "East", controller: "Bob Smith", basePlan: 450000 },
+            { customer: "Wayne Ent", kam: "Sarah Jenkins", zone: "North", controller: "Charlie Davis", basePlan: 100000 },
+            { customer: "Oscorp", kam: "David Chen", zone: "East", controller: "Alice Wong", basePlan: 250000 },
+            { customer: "Cyberdyne", kam: "Marcus Ray", zone: "West", controller: "Bob Smith", basePlan: 400000 },
+            { customer: "LexCorp", kam: "Priya Patel", zone: "South", controller: "Charlie Davis", basePlan: 350000 },
+        ].map(c => {
+            const plans = {};
+            DATES.forEach(d => {
+                plans[d] = Math.random() > 0.6 ? c.basePlan : 0;
+            });
+            return { ...c, plans };
+        });
+
+        const mockActualsDB = [];
+        mockPlanDB.forEach(c => {
+            DATES.forEach(d => {
+                let amount = 0;
+                if (c.plans[d] > 0) {
+                    const r = Math.random();
+                    if (r > 0.4) amount = c.plans[d];
+                    else if (r > 0.2) amount = c.plans[d] * 0.5;
+                } else if (Math.random() > 0.9) {
+                    amount = c.basePlan * 0.5;
+                }
+                if (amount > 0) {
+                    mockActualsDB.push({ date: d, customer: c.customer, amount, utr: `UTR${Math.floor(Math.random()*10000000)}` });
+                }
+            });
+        });
+
+        // Safe No-Decimal formatting (Handles negative signs correctly: "-₹50,000")
+        const fmtFull = (num) => {
+            const rounded = Math.round(num);
+            if (rounded === 0) return '₹0';
+            return rounded < 0 ? `-₹${Math.abs(rounded).toLocaleString('en-IN')}` : `₹${rounded.toLocaleString('en-IN')}`;
+        };
+
+        // --- COMPONENTS ---
+        const KPICard = ({ title, value, subValue, icon: Icon, isGood }) => (
+            <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex items-start justify-between">
+              <div>
+                <p className="text-sm font-medium text-gray-500 mb-1">{title}</p>
+                <h3 className="text-2xl font-bold text-gray-900">{value}</h3>
+                {subValue && (
+                  <p className={`text-sm mt-2 font-medium flex items-center ${isGood === true ? 'text-green-600' : isGood === false ? 'text-red-600' : 'text-slate-500'}`}>
+                    {isGood === true && <TrendingUp className="w-4 h-4 mr-1" />}
+                    {isGood === false && <TrendingDown className="w-4 h-4 mr-1" />}
+                    {subValue}
+                  </p>
+                )}
+              </div>
+              <div className={`p-3 rounded-lg ${isGood === true ? 'bg-green-50 text-green-600' : isGood === false ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-600'}`}>
+                <Icon className="w-6 h-6" />
+              </div>
+            </div>
+        );
+
+        const App = () => {
+            const [selectedDate, setSelectedDate] = useState('07-06-2026');
+            const [activeTab, setActiveTab] = useState('clients');
+            const [showMailModal, setShowMailModal] = useState(false);
+            const [copied, setCopied] = useState(false);
+            const reportRef = useRef(null);
+            
+            // --- DATA STATES ---
+            const [planDB, setPlanDB] = useState(mockPlanDB);
+            const [actualsDB, setActualsDB] = useState(mockActualsDB);
+
+            // --- DATA PROCESSING LOGIC ---
+            const processedData = useMemo(() => {
+                const dateIndex = DATES.indexOf(selectedDate);
+                if (dateIndex === -1) return null;
+
+                const customerStats = planDB.map(c => {
+                    let mtdPlan = 0;
+                    let mtdActual = 0;
+                    let priorPlan = 0;
+                    let priorActual = 0;
+
+                    const todayPlan = c.plans[selectedDate] || 0;
+                    const todayActualsRecs = actualsDB.filter(a => a.customer === c.customer && a.date === selectedDate);
+                    const todayActual = todayActualsRecs.reduce((sum, a) => sum + a.amount, 0);
+
+                    for (let i = 0; i <= dateIndex; i++) {
+                        const d = DATES[i];
+                        const pVal = c.plans[d] || 0;
+                        const aVal = actualsDB.filter(a => a.customer === c.customer && a.date === d).reduce((sum, a) => sum + a.amount, 0);
+                        
+                        mtdPlan += pVal;
+                        mtdActual += aVal;
+                        if (i < dateIndex) {
+                            priorPlan += pVal;
+                            priorActual += aVal;
+                        }
+                    }
+
+                    // Rollover can now be negative (indicating an early overpayment).
+                    const rolloverDue = priorPlan - priorActual;
+                    
+                    // Adjusted plan directly includes negative rollover to ensure daily variance ties mathematically to MTD variance.
+                    const adjustedPlan = todayPlan + rolloverDue;
+                    const dailyVariance = todayActual - adjustedPlan;
+                    const mtdVariance = mtdActual - mtdPlan;
+
+                    return { 
+                        ...c, 
+                        todayPlan, todayActual, rolloverDue, adjustedPlan, 
+                        dailyVariance, mtdVariance, mtdPlan, mtdActual 
+                    };
+                });
+
+                const totalMtdPlan = customerStats.reduce((s, c) => s + c.mtdPlan, 0);
+                const totalMtdActual = customerStats.reduce((s, c) => s + c.mtdActual, 0);
+                const totalMtdVariance = totalMtdActual - totalMtdPlan;
+                const totalMtdVarPercent = totalMtdPlan ? ((totalMtdVariance / totalMtdPlan) * 100).toFixed(0) : 0;
+
+                const totalTodayPlan = customerStats.reduce((s, c) => s + c.todayPlan, 0);
+                const totalTodayActual = customerStats.reduce((s, c) => s + c.todayActual, 0);
+                const totalTodayRawVariance = totalTodayActual - totalTodayPlan;
+                const totalTodayRawVarPercent = totalTodayPlan ? ((totalTodayRawVariance / totalTodayPlan) * 100).toFixed(0) : 0;
+
+                const activeToday = customerStats.filter(c => Math.round(c.todayPlan) > 0 || Math.round(c.todayActual) > 0);
+                // Grab all accounts that have no activity today, but have a rollover balance (positive or negative)
+                const otherRollovers = customerStats.filter(c => Math.round(c.todayPlan) === 0 && Math.round(c.todayActual) === 0 && Math.round(c.rolloverDue) !== 0);
+                
+                const totalOtherRolloverDue = otherRollovers.reduce((s,c)=>s+c.rolloverDue, 0);
+                
+                const clientTableData = [...activeToday];
+                if (totalOtherRolloverDue !== 0) {
+                    clientTableData.push({
+                        customer: "Other Rollover Customers", kam: "-", zone: "-", controller: "-",
+                        todayPlan: 0, rolloverDue: totalOtherRolloverDue, adjustedPlan: totalOtherRolloverDue,
+                        todayActual: 0, dailyVariance: -totalOtherRolloverDue, isSummary: true
+                    });
+                }
+
+                // Top 5 offenders are only those with positive deficits
+                const top5Rollovers = [...otherRollovers].filter(c => c.rolloverDue > 0).sort((a,b) => b.rolloverDue - a.rolloverDue).slice(0, 5);
+
+                const trendDays = [];
+                for (let i = Math.max(0, dateIndex - 6); i <= dateIndex; i++) {
+                    const d = DATES[i];
+                    let dailyPlan = 0;
+                    let dailyAct = 0;
+                    let priorP = 0;
+                    let priorA = 0;
+
+                    planDB.forEach(c => {
+                        dailyPlan += (c.plans[d] || 0);
+                        const dAct = actualsDB.filter(a => a.customer === c.customer && a.date === d).reduce((s, a) => s + a.amount, 0);
+                        dailyAct += dAct;
+                        
+                        for(let prev = 0; prev < i; prev++) {
+                            priorP += (c.plans[DATES[prev]] || 0);
+                            priorA += actualsDB.filter(a => a.customer === c.customer && a.date === DATES[prev]).reduce((s, a) => s + a.amount, 0);
+                        }
+                    });
+                    const rDue = priorP - priorA;
+                    trendDays.push({ date: d, originalPlan: dailyPlan, rollover: rDue, adjustedPlan: dailyPlan + rDue, actual: dailyAct });
+                }
+
+                const groupData = (key) => {
+                    const groups = {};
+                    customerStats.forEach(c => {
+                        if(!groups[c[key]]) groups[c[key]] = { name: c[key], mtdPlan: 0, mtdActual: 0 };
+                        groups[c[key]].mtdPlan += c.mtdPlan;
+                        groups[c[key]].mtdActual += c.mtdActual;
+                    });
+                    // Skip line items where plan AND actuals are both zero
+                    return Object.values(groups).filter(g => Math.round(g.mtdPlan) > 0 || Math.round(g.mtdActual) > 0);
+                };
+
+                return {
+                    totalMtdPlan, totalMtdActual, totalMtdVariance, totalMtdVarPercent,
+                    totalTodayPlan, totalTodayActual, totalTodayRawVariance, totalTodayRawVarPercent,
+                    clientTableData, top5Rollovers, trendDays,
+                    kams: groupData('kam').sort((a, b) => (a.mtdActual - a.mtdPlan) - (b.mtdActual - b.mtdPlan)),
+                    zones: groupData('zone'), controllers: groupData('controller'),
+                    allCustomers: customerStats
+                };
+
+            }, [selectedDate, planDB, actualsDB]);
+
+            const downloadTemplate = () => {
+                let planCols = `<Cell><Data ss:Type="String">Customer</Data></Cell><Cell><Data ss:Type="String">Zone</Data></Cell><Cell><Data ss:Type="String">KAM/BD</Data></Cell><Cell><Data ss:Type="String">Credit Controller</Data></Cell>`;
+                DATES.forEach(d => planCols += `<Cell><Data ss:Type="String">${d}</Data></Cell>`);
+                
+                const xml = `<?xml version="1.0"?>
+                <?mso-application progid="Excel.Sheet"?>
+                <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+                 <Worksheet ss:Name="Plan"><Table><Row>${planCols}</Row></Table></Worksheet>
+                 <Worksheet ss:Name="Actuals"><Table><Row><Cell><Data ss:Type="String">Date</Data></Cell><Cell><Data ss:Type="String">Customer Name</Data></Cell><Cell><Data ss:Type="String">Amount</Data></Cell><Cell><Data ss:Type="String">UTR Num</Data></Cell></Row></Table></Worksheet>
+                </Workbook>`;
+                
+                const blob = new Blob([xml], { type: 'application/vnd.ms-excel' });
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(blob);
+                link.download = `Collection_Upload_Template.xls`;
+                link.click();
+            };
+
+            const handleMasterUpload = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                
+                const reader = new FileReader();
+                reader.onload = (evt) => {
+                    try {
+                        const data = new Uint8Array(evt.target.result);
+                        const workbook = window.XLSX.read(data, { type: 'array', cellDates: true });
+
+                        const getSheet = (wb, name) => {
+                            const sheetName = wb.SheetNames.find(n => n.trim().toLowerCase() === name.toLowerCase());
+                            return sheetName ? wb.Sheets[sheetName] : null;
+                        };
+
+                        const getProp = (obj, possibleKeys) => {
+                            const foundKey = Object.keys(obj).find(k => possibleKeys.includes(k.trim().toLowerCase()));
+                            return foundKey ? obj[foundKey] : undefined;
+                        };
+
+                        const normalizeDate = (dStr) => {
+                            if (!dStr) return null;
+                            if (dStr instanceof Date) {
+                                return `${String(dStr.getDate()).padStart(2,'0')}-${String(dStr.getMonth()+1).padStart(2,'0')}-${dStr.getFullYear()}`;
+                            }
+                            let d = String(dStr).trim().replace(/\//g, '-');
+                            if (!isNaN(d) && Number(d) > 30000) {
+                                 const parsed = window.XLSX.SSF.parse_date_code(Number(d));
+                                 if(parsed) return `${String(parsed.d).padStart(2,'0')}-${String(parsed.m).padStart(2,'0')}-${parsed.y}`;
+                            }
+                            const months = { jan:'01', feb:'02', mar:'03', apr:'04', may:'05', jun:'06', jul:'07', aug:'08', sep:'09', oct:'10', nov:'11', dec:'12' };
+                            const parts = d.split('-');
+                            if(parts.length === 3) {
+                                let day = parts[0].padStart(2, '0');
+                                let month = parts[1].toLowerCase();
+                                let year = parts[2];
+                                if (months[month.substring(0,3)]) month = months[month.substring(0,3)];
+                                else month = month.padStart(2, '0');
+                                if (year.length === 2) year = '20' + year;
+                                return `${day}-${month}-${year}`;
+                            }
+                            return d;
+                        };
+
+                        let planCount = 0;
+                        let actualsCount = 0;
+
+                        const planSheet = getSheet(workbook, 'plan');
+                        if (planSheet) {
+                            const planRows = window.XLSX.utils.sheet_to_json(planSheet, { defval: "" });
+                            const newPlanDB = planRows.map(row => {
+                                const plans = {};
+                                const normalizedRow = {};
+                                Object.keys(row).forEach(k => {
+                                    const normKey = normalizeDate(k) || k.trim();
+                                    normalizedRow[normKey] = row[k];
+                                });
+
+                                DATES.forEach(d => {
+                                    const valStr = String(normalizedRow[d] || '0').replace(/,/g, '').replace(/[^0-9.-]/g, '');
+                                    plans[d] = parseFloat(valStr) || 0;
+                                });
+                                return {
+                                    customer: getProp(row, ['customer name', 'customer', 'client name']) || 'Unknown',
+                                    kam: getProp(row, ['kam/bd', 'bd/kam']) || '-',
+                                    zone: getProp(row, ['zone']) || '-',
+                                    controller: getProp(row, ['credit controller', 'controller']) || '-',
+                                    basePlan: 0,
+                                    plans
+                                };
+                            });
+                            if (newPlanDB.length > 0) {
+                                setPlanDB(newPlanDB);
+                                planCount = newPlanDB.length;
+                            }
+                        }
+
+                        const actualsSheet = getSheet(workbook, 'actuals');
+                        if (actualsSheet) {
+                            const actualsRows = window.XLSX.utils.sheet_to_json(actualsSheet, { defval: "" });
+                            const newActualsDB = actualsRows.map(row => {
+                                const amountRaw = getProp(row, ['amount', 'actual collected', 'actuals']);
+                                const valStr = String(amountRaw || '0').replace(/,/g, '').replace(/[^0-9.-]/g, '');
+                                const rawDate = getProp(row, ['date']);
+                                
+                                return {
+                                    date: normalizeDate(rawDate),
+                                    customer: getProp(row, ['customer name', 'customer', 'client name']) || 'Unknown',
+                                    amount: parseFloat(valStr) || 0,
+                                    utr: getProp(row, ['utr num', 'utr', 'utr number']) || '-'
+                                };
+                            }).filter(a => a.amount > 0 && a.date); 
+                            
+                            if (newActualsDB.length > 0) {
+                                setActualsDB(newActualsDB);
+                                actualsCount = newActualsDB.length;
+                            } else {
+                                alert("Warning: The 'Actuals' tab was found, but no valid data matched.");
+                            }
+                        } else {
+                            alert("Warning: The 'Actuals' tab was NOT found in the uploaded file!");
+                        }
+                        
+                        if (planCount > 0 || actualsCount > 0) {
+                            alert(`Excel file loaded successfully!\n\nImported ${planCount} Customers and ${actualsCount} Actual Payment Records.`);
+                        }
+                        
+                        e.target.value = null;
+                        
+                    } catch (err) {
+                        console.error("Error parsing Excel file:", err);
+                        alert("Error reading the Excel file.");
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            };
+
+            const handleCopyRichText = () => {
+                if (!reportRef.current) return;
+                const range = document.createRange();
+                range.selectNode(reportRef.current);
+                window.getSelection().removeAllRanges();
+                window.getSelection().addRange(range);
+                document.execCommand('copy');
+                window.getSelection().removeAllRanges();
+                setCopied(true);
+                setTimeout(() => setCopied(false), 3000);
+            };
+
+            if(!processedData) return <div>Loading...</div>;
+
+            const pd = processedData;
+
+            const clientTotals = {
+                todayPlan: pd.clientTableData.reduce((s, c) => s + c.todayPlan, 0),
+                rolloverDue: pd.clientTableData.reduce((s, c) => s + c.rolloverDue, 0),
+                adjustedPlan: pd.clientTableData.reduce((s, c) => s + c.adjustedPlan, 0),
+                todayActual: pd.clientTableData.reduce((s, c) => s + c.todayActual, 0),
+                dailyVariance: pd.clientTableData.reduce((s, c) => s + c.dailyVariance, 0),
+            };
+            clientTotals.vp = clientTotals.adjustedPlan > 0 ? ((clientTotals.dailyVariance / clientTotals.adjustedPlan)*100).toFixed(0) : 0;
+            
+            const top5RolloverTotal = pd.top5Rollovers.reduce((s, c) => s + c.rolloverDue, 0);
+
+            // --- EXPORT FULL EXCEL WORKBOOK (FORMULA DRIVEN NO DECIMALS) ---
+            const handleExportExcel = () => {
+                if (!pd || !window.XLSX) return;
+                const wb = window.XLSX.utils.book_new();
+
+                const currencyFmt = '"₹"#,##0';
+                const pctFmt = '0%';
+                const dateIndex = DATES.indexOf(selectedDate);
+
+                // --- 1. BASE PLAN DATA ---
+                const basePlanExport = planDB.map(p => {
+                    const row = { "Customer": p.customer, "BD/KAM": p.kam, "Zone": p.zone, "Credit Controller": p.controller };
+                    DATES.forEach(d => { row[d] = p.plans[d] || 0; });
+                    row["MTD Plan"] = 0; row["Prior Plan"] = 0; row["Today Plan"] = 0;
+                    return row;
+                });
+                const wsBasePlan = window.XLSX.utils.json_to_sheet(basePlanExport);
+                for (let i = 0; i < planDB.length; i++) {
+                    const r = i + 2;
+                    const colToday = window.XLSX.utils.encode_col(4 + dateIndex);
+                    const colPrior = dateIndex > 0 ? window.XLSX.utils.encode_col(4 + dateIndex - 1) : null;
+                    
+                    wsBasePlan['AI'+r] = { t:'n', f:`SUM(E${r}:${colToday}${r})`, z:currencyFmt };
+                    wsBasePlan['AJ'+r] = colPrior ? { t:'n', f:`SUM(E${r}:${colPrior}${r})`, z:currencyFmt } : { t:'n', v:0, z:currencyFmt };
+                    wsBasePlan['AK'+r] = { t:'n', f:`${colToday}${r}`, z:currencyFmt };
+                }
+                wsBasePlan['!cols'] = [{wch: 25}, {wch: 15}, {wch: 10}, {wch: 15}];
+
+                // --- 2. BASE ACTUALS DATA ---
+                const baseActExport = actualsDB.map(a => {
+                    const pInfo = planDB.find(p => p.customer === a.customer) || {};
+                    const isToday = a.date === selectedDate ? 1 : 0;
+                    const aIdx = DATES.indexOf(a.date);
+                    const isPrior = (aIdx !== -1 && aIdx < dateIndex) ? 1 : 0;
+                    const isMTD = (aIdx !== -1 && aIdx <= dateIndex) ? 1 : 0;
+                    return {
+                        "Date": a.date, "Customer": a.customer, "BD/KAM": pInfo.kam || "-", "Zone": pInfo.zone || "-", "Credit Controller": pInfo.controller || "-",
+                        "Amount": a.amount, "UTR": a.utr,
+                        "Is Today": isToday, "Is Prior": isPrior, "Is MTD": isMTD,
+                        "Today Actual": 0, "Prior Actual": 0, "MTD Actual": 0
+                    };
+                });
+                const wsBaseAct = window.XLSX.utils.json_to_sheet(baseActExport);
+                for (let i = 0; i < actualsDB.length; i++) {
+                    const r = i + 2;
+                    wsBaseAct['K'+r] = { t:'n', f:`F${r}*H${r}`, z:currencyFmt };
+                    wsBaseAct['L'+r] = { t:'n', f:`F${r}*I${r}`, z:currencyFmt };
+                    wsBaseAct['M'+r] = { t:'n', f:`F${r}*J${r}`, z:currencyFmt };
+                }
+                wsBaseAct['!cols'] = [{wch: 12}, {wch: 25}, {wch: 15}, {wch: 10}, {wch: 15}, {wch: 15}];
+
+                // --- 3. EXEC SUMMARY (SIDE-BY-SIDE) ---
+                const execData = [
+                    { "Performance": "Total Plan", "MTD": 0, [selectedDate]: 0 }, 
+                    { "Performance": "Total Actuals", "MTD": 0, [selectedDate]: 0 }, 
+                    { "Performance": "Variance", "MTD": 0, [selectedDate]: 0 }, 
+                    { "Performance": "Variance %", "MTD": 0, [selectedDate]: 0 }
+                ];
+                const wsExec = window.XLSX.utils.json_to_sheet(execData);
+                
+                // MTD Formulas
+                wsExec['B2'] = { t:'n', f:`SUM('Base Plan Data'!AI:AI)`, z:currencyFmt };
+                wsExec['B3'] = { t:'n', f:`SUM('Base Actuals Data'!M:M)`, z:currencyFmt };
+                wsExec['B4'] = { t:'n', f: 'B3-B2', z: currencyFmt }; 
+                wsExec['B5'] = { t:'n', f: 'IF(B2>0, B4/B2, 0)', z: pctFmt };
+                
+                // Today Formulas (Raw Plan, No Rollover)
+                const colToday = window.XLSX.utils.encode_col(4 + dateIndex);
+                wsExec['C2'] = { t:'n', f:`SUM('Base Plan Data'!${colToday}:${colToday})`, z:currencyFmt };
+                wsExec['C3'] = { t:'n', f:`SUM('Base Actuals Data'!K:K)`, z:currencyFmt }; // K is "Today Actual"
+                wsExec['C4'] = { t:'n', f: 'C3-C2', z: currencyFmt }; 
+                wsExec['C5'] = { t:'n', f: 'IF(C2>0, C4/C2, 0)', z: pctFmt };
+                
+                wsExec['!cols'] = [{wch: 20}, {wch: 20}, {wch: 20}];
+
+                // --- 4. CUSTOMER DAILY SUMMARY (Filtered for Active Customers Only) ---
+                const activeCustomersForDaily = pd.allCustomers.filter(c => 
+                    Math.round(c.todayPlan) > 0 || Math.round(c.todayActual) > 0 || Math.round(c.rolloverDue) !== 0
+                ).map(c => c.customer);
+                
+                const clientExport = activeCustomersForDaily.map(c => ({
+                    "Customer": c, "BD/KAM": "", "Zone": "", [`${selectedDate} Plan`]: 0, "Rollover Due": 0, "Adjusted Plan": 0, "Actuals": 0, "Variance": 0, "Variance %": 0
+                }));
+                clientExport.push({ "Customer": "Grand Total", "BD/KAM": "-", "Zone": "-", [`${selectedDate} Plan`]: 0, "Rollover Due": 0, "Adjusted Plan": 0, "Actuals": 0, "Variance": 0, "Variance %": 0 });
+                
+                const wsClient = window.XLSX.utils.json_to_sheet(clientExport);
+                for (let i = 0; i < activeCustomersForDaily.length; i++) {
+                    const r = i + 2;
+                    wsClient['B'+r] = { t:'s', f:`IFERROR(VLOOKUP(A${r}, 'Base Plan Data'!A:D, 2, FALSE), "-")` };
+                    wsClient['C'+r] = { t:'s', f:`IFERROR(VLOOKUP(A${r}, 'Base Plan Data'!A:D, 3, FALSE), "-")` };
+                    wsClient['D'+r] = { t:'n', f:`SUMIFS('Base Plan Data'!AK:AK, 'Base Plan Data'!A:A, A${r})`, z:currencyFmt };
+                    wsClient['E'+r] = { t:'n', f:`SUMIFS('Base Plan Data'!AJ:AJ, 'Base Plan Data'!A:A, A${r}) - SUMIFS('Base Actuals Data'!L:L, 'Base Actuals Data'!B:B, A${r})`, z:currencyFmt };
+                    wsClient['F'+r] = { t:'n', f:`D${r}+E${r}`, z:currencyFmt };
+                    wsClient['G'+r] = { t:'n', f:`SUMIFS('Base Actuals Data'!K:K, 'Base Actuals Data'!B:B, A${r})`, z:currencyFmt };
+                    wsClient['H'+r] = { t:'n', f:`G${r}-F${r}`, z:currencyFmt };
+                    wsClient['I'+r] = { t:'n', f:`IF(F${r}>0, H${r}/F${r}, 0)`, z:pctFmt };
+                }
+                const rTot = activeCustomersForDaily.length + 2;
+                ['D','E','F','G'].forEach(col => { wsClient[col+rTot] = { t:'n', f:`SUM(${col}2:${col}${rTot-1})`, z:currencyFmt }; });
+                wsClient['H'+rTot] = { t:'n', f:`G${rTot}-F${rTot}`, z:currencyFmt };
+                wsClient['I'+rTot] = { t:'n', f:`IF(F${rTot}>0, H${rTot}/F${rTot}, 0)`, z:pctFmt };
+                wsClient['!cols'] = [{wch: 25}, {wch: 15}, {wch: 12}, {wch: 15}, {wch: 15}, {wch: 15}, {wch: 15}, {wch: 15}, {wch: 12}];
+
+                // --- 5. GROUP SUMMARIES HELPER ---
+                const buildGroupExport = (uniqueKeys, nameHeader, basePlanCol, baseActCol) => {
+                    const arr = uniqueKeys.map(k => ({ [nameHeader]: k, "MTD Plan": 0, "MTD Actual": 0, "Variance": 0, "Variance %": 0 }));
+                    arr.push({ [nameHeader]: "Grand Total", "MTD Plan": 0, "MTD Actual": 0, "Variance": 0, "Variance %": 0 });
+                    const ws = window.XLSX.utils.json_to_sheet(arr);
+                    for(let i=0; i<uniqueKeys.length; i++){
+                        const r = i+2;
+                        ws['B'+r] = { t:'n', f:`SUMIFS('Base Plan Data'!AI:AI, 'Base Plan Data'!${basePlanCol}:${basePlanCol}, A${r})`, z:currencyFmt };
+                        ws['C'+r] = { t:'n', f:`SUMIFS('Base Actuals Data'!M:M, 'Base Actuals Data'!${baseActCol}:${baseActCol}, A${r})`, z:currencyFmt };
+                        ws['D'+r] = { t:'n', f:`C${r}-B${r}`, z:currencyFmt };
+                        ws['E'+r] = { t:'n', f:`IF(B${r}>0, D${r}/B${r}, 0)`, z:pctFmt };
+                    }
+                    const rG = uniqueKeys.length + 2;
+                    ['B','C'].forEach(col => { ws[col+rG] = { t:'n', f:`SUM(${col}2:${col}${rG-1})`, z:currencyFmt }; });
+                    ws['D'+rG] = { t:'n', f:`C${rG}-B${rG}`, z:currencyFmt };
+                    ws['E'+rG] = { t:'n', f:`IF(B${rG}>0, D${rG}/B${rG}, 0)`, z:pctFmt };
+                    ws['!cols'] = [{wch: 20}, {wch: 15}, {wch: 15}, {wch: 15}, {wch: 12}];
+                    return ws;
+                };
+
+                const kams = [...new Set(pd.allCustomers.map(p=>p.kam).filter(x=>x&&x!=='-'))];
+                const zones = [...new Set(pd.allCustomers.map(p=>p.zone).filter(x=>x&&x!=='-'))];
+                const controllers = [...new Set(pd.allCustomers.map(p=>p.controller).filter(x=>x&&x!=='-'))];
+
+                // Append Sheets to Workbook
+                window.XLSX.utils.book_append_sheet(wb, wsExec, "Exec Summary");
+                window.XLSX.utils.book_append_sheet(wb, wsClient, "Customer Daily");
+                window.XLSX.utils.book_append_sheet(wb, buildGroupExport(kams, 'BD/KAM', 'B', 'C'), "KAM MTD");
+                window.XLSX.utils.book_append_sheet(wb, buildGroupExport(zones, 'Zone', 'C', 'D'), "Zone MTD");
+                window.XLSX.utils.book_append_sheet(wb, buildGroupExport(controllers, 'Credit Controller', 'D', 'E'), "Controller MTD");
+                window.XLSX.utils.book_append_sheet(wb, wsBasePlan, "Base Plan Data");
+                window.XLSX.utils.book_append_sheet(wb, wsBaseAct, "Base Actuals Data");
+
+                // Save Document
+                window.XLSX.writeFile(wb, `Collections_Formula_Report_${selectedDate}.xlsx`);
+            };
+
+            // Group Table Renderer
+            const renderGroupTable = (data, titleCol) => {
+                const totalPlan = data.reduce((s, r) => s + r.mtdPlan, 0);
+                const totalActual = data.reduce((s, r) => s + r.mtdActual, 0);
+                const totalVar = totalActual - totalPlan;
+                const totalVarP = totalPlan > 0 ? ((totalVar / totalPlan)*100).toFixed(0) : 0;
+
+                return (
+                    <table className="w-full text-left border-collapse">
+                        <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200">
+                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm whitespace-nowrap">{titleCol}</th>
+                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm whitespace-nowrap">MTD Plan</th>
+                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm whitespace-nowrap">MTD Actual</th>
+                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm whitespace-nowrap">Variance</th>
+                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm whitespace-nowrap">Variance %</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {data.map((row, i) => {
+                                const v = row.mtdActual - row.mtdPlan;
+                                const vp = row.mtdPlan > 0 ? ((v / row.mtdPlan)*100).toFixed(0) : 0;
+                                return (
+                                    <tr key={i} className="hover:bg-slate-50 text-sm">
+                                        <td className="px-3 py-2 font-medium text-slate-900 whitespace-nowrap">{row.name}</td>
+                                        <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{fmtFull(row.mtdPlan)}</td>
+                                        <td className="px-3 py-2 text-slate-900 font-medium whitespace-nowrap">{fmtFull(row.mtdActual)}</td>
+                                        <td className="px-3 py-2 font-bold whitespace-nowrap" style={{color: v >= 0 ? '#15803d':'#b91c1c'}}>{v > 0 ? '+':''}{fmtFull(v)}</td>
+                                        <td className="px-3 py-2 font-bold whitespace-nowrap" style={{color: v >= 0 ? '#15803d':'#b91c1c'}}>{v > 0 ? '+':''}{vp}%</td>
+                                    </tr>
+                                )
+                            })}
+                            <tr className="bg-slate-100 font-bold border-t-2 border-slate-300 text-slate-900 text-sm">
+                                <td className="px-3 py-2 whitespace-nowrap">Grand Total</td>
+                                <td className="px-3 py-2 whitespace-nowrap">{fmtFull(totalPlan)}</td>
+                                <td className="px-3 py-2 whitespace-nowrap">{fmtFull(totalActual)}</td>
+                                <td className="px-3 py-2 whitespace-nowrap" style={{color: totalVar >= 0 ? '#15803d':'#b91c1c'}}>{totalVar > 0 ? '+':''}{fmtFull(totalVar)}</td>
+                                <td className="px-3 py-2 whitespace-nowrap" style={{color: totalVar >= 0 ? '#15803d':'#b91c1c'}}>{totalVar > 0 ? '+':''}{totalVarP}%</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                );
+            };
+
+            const tomorrowRollover = pd.trendDays[pd.trendDays.length - 1].adjustedPlan - pd.trendDays[pd.trendDays.length - 1].actual;
+
+            return (
+                <div className="min-h-screen p-4 md:p-8 font-sans">
+                    {/* HEADER */}
+                    <div className="max-w-7xl mx-auto mb-8 flex flex-col md:flex-row justify-between items-start md:items-center">
+                        <div>
+                            <h1 className="text-3xl font-bold text-slate-900">Collections Command Center</h1>
+                            <p className="text-slate-500 mt-1">Daily Tracker & Automated Email Generation</p>
+                        </div>
+                        <div className="mt-4 md:mt-0 flex flex-wrap gap-3 items-center">
+                            <div className="flex items-center bg-white px-4 py-2 rounded-lg border border-slate-200 shadow-sm">
+                                <Calendar className="w-5 h-5 text-slate-400 mr-2" />
+                                <select 
+                                    className="bg-transparent font-medium outline-none text-slate-800 cursor-pointer"
+                                    value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)}
+                                >
+                                    {DATES.map(d => <option key={d} value={d}>{d}</option>)}
+                                </select>
+                            </div>
+                            
+                            {/* FILE UPLOAD BUTTON */}
+                            <label className="flex items-center px-4 py-2 bg-white border border-slate-200 rounded-lg shadow-sm text-sm font-medium hover:bg-slate-50 cursor-pointer text-blue-600 transition-colors">
+                                <Upload className="w-4 h-4 mr-2" /> Upload Master Data
+                                <input type="file" accept=".xls, .xlsx, .csv" className="hidden" onChange={handleMasterUpload} />
+                            </label>
+
+                            <button onClick={downloadTemplate} className="flex items-center px-4 py-2 bg-white border border-slate-200 rounded-lg shadow-sm text-sm font-medium hover:bg-slate-50">
+                                <Download className="w-4 h-4 mr-2" /> Download Template
+                            </button>
+                            <button onClick={() => setShowMailModal(true)} className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg shadow-md text-sm font-bold hover:bg-blue-700">
+                                <Mail className="w-4 h-4 mr-2" /> Generate Email
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* KPIs */}
+                    <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                        <KPICard title={`Today's Plan (${selectedDate})`} value={fmtFull(pd.totalTodayPlan)} icon={Calendar} isGood={null} subValue="Exact Plan (No Rollover)" />
+                        <KPICard title={`Today's Actuals`} value={fmtFull(pd.totalTodayActual)} icon={DollarSign} isGood={pd.totalTodayRawVariance >= 0} />
+                        <KPICard title={`Today's Variance`} value={`${pd.totalTodayRawVariance > 0 ? '+':''}${fmtFull(pd.totalTodayRawVariance)}`} subValue={`${pd.totalTodayRawVarPercent}% vs Daily Plan`} icon={pd.totalTodayRawVariance >= 0 ? TrendingUp : TrendingDown} isGood={pd.totalTodayRawVariance >= 0} />
+                        <KPICard 
+                            title="Net Rollover to Tomorrow" 
+                            value={fmtFull(tomorrowRollover)}
+                            subValue={tomorrowRollover <= 0 ? "Ahead of Schedule" : "Pending Collection"}
+                            icon={AlertCircle}
+                            isGood={tomorrowRollover <= 0}
+                        />
+                        <KPICard title="Total MTD Plan" value={fmtFull(pd.totalMtdPlan)} icon={Calendar} isGood={null} />
+                        <KPICard title="Total MTD Actuals" value={fmtFull(pd.totalMtdActual)} icon={DollarSign} isGood={pd.totalMtdVariance >= 0} />
+                        <KPICard title="MTD Variance" value={`${pd.totalMtdVariance > 0 ? '+':''}${fmtFull(pd.totalMtdVariance)}`} icon={AlertCircle} isGood={pd.totalMtdVariance >= 0} />
+                        <KPICard title="MTD Variance %" value={`${pd.totalMtdVariance > 0 ? '+':''}${pd.totalMtdVarPercent}%`} subValue="vs MTD Target" icon={pd.totalMtdVariance >= 0 ? TrendingUp : TrendingDown} isGood={pd.totalMtdVariance >= 0} />
+                    </div>
+
+                    {/* TABS & TABLES */}
+                    <div className="max-w-7xl mx-auto bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                        <div className="flex overflow-x-auto border-b border-gray-200 bg-slate-50">
+                            {[
+                                {id: 'clients', label: 'Client-wise Daily'},
+                                {id: 'kams', label: 'BD/KAM MTD'},
+                                {id: 'zones', label: 'Zone MTD'},
+                                {id: 'controllers', label: 'Credit Controllers MTD'}
+                            ].map(t => (
+                                <button key={t.id} onClick={() => setActiveTab(t.id)} className={`px-6 py-4 font-semibold text-sm whitespace-nowrap outline-none ${activeTab === t.id ? 'text-blue-600 border-b-2 border-blue-600 bg-white' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'}`}>
+                                    {t.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div className="overflow-x-auto">
+                            {activeTab === 'clients' && (
+                                <div>
+                                    <table className="w-full text-left border-collapse min-w-[900px]">
+                                        <thead>
+                                            <tr className="bg-white border-b border-slate-200">
+                                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm whitespace-nowrap">Customer</th>
+                                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm whitespace-nowrap">BD/KAM</th>
+                                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm whitespace-nowrap">Zone</th>
+                                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm whitespace-nowrap">{selectedDate} Plan</th>
+                                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm whitespace-nowrap">Rollover Due</th>
+                                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm bg-blue-50/50 whitespace-nowrap">Adjusted Plan</th>
+                                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm bg-blue-50/50 whitespace-nowrap">Actuals</th>
+                                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm bg-blue-50/50 whitespace-nowrap">Variance</th>
+                                                <th className="px-3 py-2 font-semibold text-slate-600 text-sm bg-blue-50/50 whitespace-nowrap">Var %</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {pd.clientTableData.map((c, i) => {
+                                                const vp = c.adjustedPlan > 0 ? ((c.dailyVariance / c.adjustedPlan)*100).toFixed(0) : 0;
+                                                return (
+                                                    <tr key={i} className={`${c.isSummary ? "bg-amber-50 font-bold" : "hover:bg-slate-50"} text-sm`}>
+                                                        <td className="px-3 py-2 text-slate-900 whitespace-nowrap">{c.customer}</td>
+                                                        <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{c.kam}</td>
+                                                        <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{c.zone}</td>
+                                                        <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{fmtFull(c.todayPlan)}</td>
+                                                        <td className="px-3 py-2 font-bold whitespace-nowrap" style={{color: c.rolloverDue > 0 ? '#d97706' : (c.rolloverDue < 0 ? '#15803d' : 'inherit')}}>{c.rolloverDue > 0 ? '+':''}{fmtFull(c.rolloverDue)}</td>
+                                                        <td className="px-3 py-2 bg-blue-50/20 font-semibold whitespace-nowrap">{fmtFull(c.adjustedPlan)}</td>
+                                                        <td className="px-3 py-2 bg-blue-50/20 font-bold whitespace-nowrap">{fmtFull(c.todayActual)}</td>
+                                                        <td className="px-3 py-2 bg-blue-50/20 font-bold whitespace-nowrap" style={{color: c.dailyVariance >= 0 ? '#15803d':'#b91c1c'}}>{c.dailyVariance > 0 ? '+':''}{fmtFull(c.dailyVariance)}</td>
+                                                        <td className="px-3 py-2 bg-blue-50/20 font-bold whitespace-nowrap" style={{color: c.dailyVariance >= 0 ? '#15803d':'#b91c1c'}}>{c.dailyVariance > 0 ? '+':''}{vp}%</td>
+                                                    </tr>
+                                                )
+                                            })}
+                                            <tr className="bg-slate-100 font-bold border-t-2 border-slate-300 text-slate-900 text-sm">
+                                                <td className="px-3 py-2 whitespace-nowrap" colSpan="3">Grand Total</td>
+                                                <td className="px-3 py-2 whitespace-nowrap">{fmtFull(clientTotals.todayPlan)}</td>
+                                                <td className="px-3 py-2 whitespace-nowrap" style={{color: clientTotals.rolloverDue > 0 ? '#d97706' : (clientTotals.rolloverDue < 0 ? '#15803d' : 'inherit')}}>{clientTotals.rolloverDue > 0 ? '+':''}{fmtFull(clientTotals.rolloverDue)}</td>
+                                                <td className="px-3 py-2 bg-blue-50/40 whitespace-nowrap">{fmtFull(clientTotals.adjustedPlan)}</td>
+                                                <td className="px-3 py-2 bg-blue-50/40 whitespace-nowrap">{fmtFull(clientTotals.todayActual)}</td>
+                                                <td className="px-3 py-2 bg-blue-50/40 whitespace-nowrap" style={{color: clientTotals.dailyVariance >= 0 ? '#15803d':'#b91c1c'}}>{clientTotals.dailyVariance > 0 ? '+':''}{fmtFull(clientTotals.dailyVariance)}</td>
+                                                <td className="px-3 py-2 bg-blue-50/40 whitespace-nowrap" style={{color: clientTotals.dailyVariance >= 0 ? '#15803d':'#b91c1c'}}>{clientTotals.dailyVariance > 0 ? '+':''}{clientTotals.vp}%</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                    
+                                    {pd.top5Rollovers.length > 0 && (
+                                        <div className="p-4 bg-slate-50 border-t border-slate-200">
+                                            <h4 className="font-bold text-slate-800 mb-3 flex items-center"><AlertCircle className="w-5 h-5 text-red-500 mr-2"/> Top 5 Other Rollover Accounts</h4>
+                                            <table className="w-full max-w-3xl text-left bg-white border border-slate-200 rounded-lg overflow-hidden text-sm">
+                                                <thead className="bg-slate-100"><tr className="border-b border-slate-200">
+                                                    <th className="px-3 py-2 whitespace-nowrap">Customer</th><th className="px-3 py-2 whitespace-nowrap">BD/KAM</th><th className="px-3 py-2 whitespace-nowrap">Zone</th><th className="px-3 py-2 whitespace-nowrap">Pending Rollover Amount</th>
+                                                </tr></thead>
+                                                <tbody className="divide-y divide-slate-100">
+                                                    {pd.top5Rollovers.map((c,i) => (
+                                                        <tr key={i}><td className="px-3 py-2 font-medium whitespace-nowrap">{c.customer}</td><td className="px-3 py-2 whitespace-nowrap">{c.kam}</td><td className="px-3 py-2 whitespace-nowrap">{c.zone}</td><td className="px-3 py-2 font-bold text-red-600 whitespace-nowrap">{fmtFull(c.rolloverDue)}</td></tr>
+                                                    ))}
+                                                    <tr className="bg-slate-100 font-bold border-t border-slate-300">
+                                                        <td className="px-3 py-2 whitespace-nowrap" colSpan="3">Total (Top 5)</td>
+                                                        <td className="px-3 py-2 text-red-600 whitespace-nowrap">{fmtFull(top5RolloverTotal)}</td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                            {activeTab === 'kams' && renderGroupTable(pd.kams, 'BD/KAM')}
+                            {activeTab === 'zones' && renderGroupTable(pd.zones, 'Zone')}
+                            {activeTab === 'controllers' && renderGroupTable(pd.controllers, 'Credit Controller')}
+                        </div>
+                    </div>
+
+                    {/* EMAIL MODAL */}
+                    {showMailModal && (
+                        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex justify-center py-10 px-4 z-50 overflow-y-auto">
+                            <div className="bg-white rounded-xl shadow-2xl max-w-5xl w-full flex flex-col h-fit relative">
+                                <div className="p-6 border-b border-gray-200 flex justify-between items-center sticky top-0 bg-white rounded-t-xl z-10">
+                                    <h2 className="text-xl font-bold text-slate-800">Email Report Draft (As of {selectedDate})</h2>
+                                    <div className="flex gap-4">
+                                        <button onClick={handleExportExcel} className="flex items-center px-6 py-2 rounded-lg font-bold transition-all text-white bg-emerald-600 hover:bg-emerald-700">
+                                            <Download className="w-4 h-4 mr-2" /> Export Detailed Excel
+                                        </button>
+                                        <button onClick={handleCopyRichText} className={`flex items-center px-6 py-2 rounded-lg font-bold transition-all text-white ${copied ? 'bg-green-500' : 'bg-blue-600 hover:bg-blue-700'}`}>
+                                            {copied ? <><Check className="w-4 h-4 mr-2" /> Copied!</> : <><Copy className="w-4 h-4 mr-2" /> Copy to Outlook</>}
+                                        </button>
+                                        <button onClick={() => setShowMailModal(false)} className="text-slate-400 hover:text-slate-700 bg-slate-100 p-2 rounded-lg"><X className="w-5 h-5" /></button>
+                                    </div>
+                                </div>
+                                
+                                <div className="p-8 bg-white" ref={reportRef} style={{ fontFamily: 'Calibri, Arial, sans-serif', color: '#333', fontSize: '14px', lineHeight: '1.5' }}>
+                                    <p><strong>Subject:</strong> Daily Collection Update - {selectedDate}</p>
+                                    <p>Team,</p>
+                                    <p>Please find the collections performance summary and detailed breakdown as of <strong>{selectedDate}</strong> below.</p>
+                                    
+                                    <h3 style={{ borderBottom: '2px solid #2563eb', color: '#1e3a8a', paddingBottom: '4px', marginTop: '24px' }}>1. Executive Summary</h3>
+                                    <table style={{ width: '100%', maxWidth: '600px', borderCollapse: 'collapse', marginBottom: '20px', fontSize: '13px' }}>
+                                      <thead>
+                                        <tr style={{ backgroundColor: '#f1f5f9', textAlign: 'left' }}>
+                                          <th style={{ padding: '6px 8px', border: '1px solid #cbd5e1' }}>Performance</th>
+                                          <th style={{ padding: '6px 8px', border: '1px solid #cbd5e1' }}>MTD</th>
+                                          <th style={{ padding: '6px 8px', border: '1px solid #cbd5e1' }}>{selectedDate}</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        <tr>
+                                          <td style={{ padding: '4px 8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', whiteSpace: 'nowrap' }}><strong>Total Plan</strong></td>
+                                          <td style={{ padding: '4px 8px', border: '1px solid #cbd5e1', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{fmtFull(pd.totalMtdPlan)}</td>
+                                          <td style={{ padding: '4px 8px', border: '1px solid #cbd5e1', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{fmtFull(pd.totalTodayPlan)}</td>
+                                        </tr>
+                                        <tr>
+                                          <td style={{ padding: '4px 8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', whiteSpace: 'nowrap' }}><strong>Total Actuals</strong></td>
+                                          <td style={{ padding: '4px 8px', border: '1px solid #cbd5e1', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{fmtFull(pd.totalMtdActual)}</td>
+                                          <td style={{ padding: '4px 8px', border: '1px solid #cbd5e1', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{fmtFull(pd.totalTodayActual)}</td>
+                                        </tr>
+                                        <tr>
+                                          <td style={{ padding: '4px 8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', whiteSpace: 'nowrap' }}><strong>Variance</strong></td>
+                                          <td style={{ padding: '4px 8px', border: '1px solid #cbd5e1', fontWeight: 'bold', color: pd.totalMtdVariance >= 0 ? '#15803d' : '#b91c1c', whiteSpace: 'nowrap' }}>{pd.totalMtdVariance > 0 ? '+':''}{fmtFull(pd.totalMtdVariance)}</td>
+                                          <td style={{ padding: '4px 8px', border: '1px solid #cbd5e1', fontWeight: 'bold', color: pd.totalTodayRawVariance >= 0 ? '#15803d' : '#b91c1c', whiteSpace: 'nowrap' }}>{pd.totalTodayRawVariance > 0 ? '+':''}{fmtFull(pd.totalTodayRawVariance)}</td>
+                                        </tr>
+                                        <tr>
+                                          <td style={{ padding: '4px 8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', whiteSpace: 'nowrap' }}><strong>Variance %</strong></td>
+                                          <td style={{ padding: '4px 8px', border: '1px solid #cbd5e1', fontWeight: 'bold', color: pd.totalMtdVariance >= 0 ? '#15803d' : '#b91c1c', whiteSpace: 'nowrap' }}>{pd.totalMtdVariance > 0 ? '+':''}{pd.totalMtdVarPercent}%</td>
+                                          <td style={{ padding: '4px 8px', border: '1px solid #cbd5e1', fontWeight: 'bold', color: pd.totalTodayRawVariance >= 0 ? '#15803d' : '#b91c1c', whiteSpace: 'nowrap' }}>{pd.totalTodayRawVariance > 0 ? '+':''}{pd.totalTodayRawVarPercent}%</td>
+                                        </tr>
+                                      </tbody>
+                                    </table>
+
+                                    <h3 style={{ borderBottom: '2px solid #2563eb', color: '#1e3a8a', paddingBottom: '4px', marginTop: '24px' }}>2. Last 7 Days Actuals vs Plan vs Rollover</h3>
+                                    <div style={{ marginBottom: '20px', textAlign: 'left' }}>
+                                      <img 
+                                        src={`https://quickchart.io/chart?c=${encodeURIComponent(JSON.stringify({
+                                          type: 'bar',
+                                          data: {
+                                            labels: pd.trendDays.map(d => d.date.substring(0,5)),
+                                            datasets: [
+                                              { type: 'line', label: 'Actual Collection', data: pd.trendDays.map(d => d.actual), borderColor: '#10b981', backgroundColor: '#10b981', fill: false, borderWidth: 3 },
+                                              { type: 'bar', label: 'Original Plan', data: pd.trendDays.map(d => d.originalPlan), backgroundColor: '#cbd5e1' },
+                                              { type: 'bar', label: 'Rollover', data: pd.trendDays.map(d => d.rollover), backgroundColor: '#fde047' }
+                                            ]
+                                          },
+                                          options: { scales: { xAxes: [{ stacked: true }], yAxes: [{ stacked: true }] }, plugins: { datalabels: { display: false } } }
+                                        }))}&w=700&h=300&bkg=white&v=2.9.4`} 
+                                        alt="7-Day Trend Chart" 
+                                        style={{ maxWidth: '100%', border: '1px solid #e2e8f0', borderRadius: '8px' }} 
+                                      />
+                                    </div>
+
+                                    {/* Email Table Gen Helper */}
+                                    {(() => {
+                                        const emailTable = (title, headers, rows) => (
+                                            <>
+                                                <h3 style={{ borderBottom: '2px solid #2563eb', color: '#1e3a8a', paddingBottom: '4px', marginTop: '24px' }}>{title}</h3>
+                                                <div style={{ overflowX: 'auto' }}>
+                                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                                                        <thead>
+                                                            <tr style={{ backgroundColor: '#f1f5f9', textAlign: 'left' }}>
+                                                                {headers.map(h => <th key={h} style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>{h}</th>)}
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>{rows}</tbody>
+                                                    </table>
+                                                </div>
+                                            </>
+                                        );
+
+                                        return (
+                                            <>
+                                                {/* Customer Summary */}
+                                                <h3 style={{ borderBottom: '2px solid #2563eb', color: '#1e3a8a', paddingBottom: '4px', marginTop: '24px' }}>3. Customer-Wise Daily Summary</h3>
+                                                <div style={{ overflowX: 'auto' }}>
+                                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                                                        <thead>
+                                                            <tr style={{ backgroundColor: '#f1f5f9', textAlign: 'left' }}>
+                                                                <th style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Customer</th><th style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>BD/KAM</th><th style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Zone</th><th style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>{selectedDate} Plan</th><th style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Rollover Due</th><th style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Adjusted Plan</th><th style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Actuals</th><th style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Variance</th><th style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Var %</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {pd.clientTableData.map((c, i) => {
+                                                                const vp = c.adjustedPlan > 0 ? ((c.dailyVariance / c.adjustedPlan)*100).toFixed(0) : 0;
+                                                                return (
+                                                                    <tr key={i} style={{ backgroundColor: c.isSummary ? '#fffbeb' : '#ffffff', fontWeight: c.isSummary ? 'bold' : 'normal' }}>
+                                                                        <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{c.customer}</td><td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{c.kam}</td><td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{c.zone}</td><td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{fmtFull(c.todayPlan)}</td><td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', color: c.rolloverDue>0?'#d97706':(c.rolloverDue<0?'#15803d':'inherit'), whiteSpace: 'nowrap' }}>{c.rolloverDue>0?'+':''}{fmtFull(c.rolloverDue)}</td><td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{fmtFull(c.adjustedPlan)}</td><td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{fmtFull(c.todayActual)}</td><td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', color: c.dailyVariance >= 0 ? '#15803d':'#b91c1c', whiteSpace: 'nowrap' }}>{c.dailyVariance > 0 ? '+':''}{fmtFull(c.dailyVariance)}</td><td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', color: c.dailyVariance >= 0 ? '#15803d':'#b91c1c', whiteSpace: 'nowrap' }}>{c.dailyVariance > 0 ? '+':''}{vp}%</td>
+                                                                    </tr>
+                                                                )
+                                                            })}
+                                                            <tr style={{ backgroundColor: '#f8fafc', fontWeight: 'bold', borderTop: '2px solid #cbd5e1' }}>
+                                                                <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }} colSpan="3">Grand Total</td>
+                                                                <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{fmtFull(clientTotals.todayPlan)}</td>
+                                                                <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', color: clientTotals.rolloverDue>0?'#d97706':(clientTotals.rolloverDue<0?'#15803d':'inherit'), whiteSpace: 'nowrap' }}>{clientTotals.rolloverDue>0?'+':''}{fmtFull(clientTotals.rolloverDue)}</td>
+                                                                <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{fmtFull(clientTotals.adjustedPlan)}</td>
+                                                                <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{fmtFull(clientTotals.todayActual)}</td>
+                                                                <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', color: clientTotals.dailyVariance >= 0 ? '#15803d':'#b91c1c', whiteSpace: 'nowrap' }}>{clientTotals.dailyVariance > 0 ? '+':''}{fmtFull(clientTotals.dailyVariance)}</td>
+                                                                <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', color: clientTotals.dailyVariance >= 0 ? '#15803d':'#b91c1c', whiteSpace: 'nowrap' }}>{clientTotals.dailyVariance > 0 ? '+':''}{clientTotals.vp}%</td>
+                                                            </tr>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+
+                                                {/* Top 5 Rollovers in Mail */}
+                                                {pd.top5Rollovers.length > 0 && (
+                                                    <div style={{ marginTop: '16px', padding: '12px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                                                        <strong style={{color: '#b91c1c'}}>Top 5 Other Rollover Accounts:</strong>
+                                                        <div style={{ overflowX: 'auto' }}>
+                                                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', marginTop: '8px', backgroundColor: '#ffffff' }}>
+                                                                <thead><tr style={{ backgroundColor: '#f1f5f9', textAlign: 'left' }}><th style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Customer</th><th style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>BD/KAM</th><th style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Zone</th><th style={{ padding: '4px 8px', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Pending Rollover</th></tr></thead>
+                                                                <tbody>
+                                                                    {pd.top5Rollovers.map((c,i)=><tr key={i}><td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{c.customer}</td><td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{c.kam}</td><td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{c.zone}</td><td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', color: '#b91c1c', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{fmtFull(c.rolloverDue)}</td></tr>)}
+                                                                    <tr style={{ backgroundColor: '#f8fafc', fontWeight: 'bold', borderTop: '2px solid #cbd5e1' }}>
+                                                                        <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }} colSpan="3">Total (Top 5)</td>
+                                                                        <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', color: '#b91c1c', whiteSpace: 'nowrap' }}>{fmtFull(top5RolloverTotal)}</td>
+                                                                    </tr>
+                                                                </tbody>
+                                                            </table>
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {/* Groups (KAM, Zone, Controller) */}
+                                                {[
+                                                    { title: "4. BD/KAM MTD Summary", headers: ["BD/KAM", "MTD Plan", "MTD Actual", "Variance", "Variance %"], data: pd.kams },
+                                                    { title: "5. Zone MTD Summary", headers: ["Zone", "MTD Plan", "MTD Actual", "Variance", "Variance %"], data: pd.zones },
+                                                    { title: "6. Credit Controllers MTD Summary", headers: ["Credit Controller", "MTD Plan", "MTD Actual", "Variance", "Variance %"], data: pd.controllers }
+                                                ].map(group => {
+                                                    const totalPlan = group.data.reduce((s, r) => s + r.mtdPlan, 0);
+                                                    const totalActual = group.data.reduce((s, r) => s + r.mtdActual, 0);
+                                                    const totalVar = totalActual - totalPlan;
+                                                    const totalVarP = totalPlan > 0 ? ((totalVar / totalPlan)*100).toFixed(0) : 0;
+
+                                                    const rows = group.data.map((r, i) => {
+                                                        const v = r.mtdActual - r.mtdPlan;
+                                                        const vp = r.mtdPlan > 0 ? ((v / r.mtdPlan)*100).toFixed(0) : 0;
+                                                        return (
+                                                            <tr key={i}>
+                                                                <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{r.name}</td>
+                                                                <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{fmtFull(r.mtdPlan)}</td>
+                                                                <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{fmtFull(r.mtdActual)}</td>
+                                                                <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', color: v >= 0 ? '#15803d':'#b91c1c', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{v > 0 ? '+':''}{fmtFull(v)}</td>
+                                                                <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', color: v >= 0 ? '#15803d':'#b91c1c', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{v > 0 ? '+':''}{vp}%</td>
+                                                            </tr>
+                                                        );
+                                                    });
+
+                                                    const totalRow = (
+                                                        <tr key="total" style={{ backgroundColor: '#f8fafc', fontWeight: 'bold', borderTop: '2px solid #cbd5e1' }}>
+                                                            <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>Grand Total</td>
+                                                            <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{fmtFull(totalPlan)}</td>
+                                                            <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{fmtFull(totalActual)}</td>
+                                                            <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', color: totalVar >= 0 ? '#15803d':'#b91c1c', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{totalVar > 0 ? '+':''}{fmtFull(totalVar)}</td>
+                                                            <td style={{ padding: '4px 8px', border: '1px solid #e2e8f0', color: totalVar >= 0 ? '#15803d':'#b91c1c', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{totalVar > 0 ? '+':''}{totalVarP}%</td>
+                                                        </tr>
+                                                    );
+
+                                                    return emailTable(group.title, group.headers, [...rows, totalRow]);
+                                                })}
+                                            </>
+                                        );
+                                    })()}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
